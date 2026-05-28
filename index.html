@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WASD Finger Drum</title>
+    <style>
+      :root {
+        --bg: #050505;
+        --fg: #f5f5f5;
+        --muted: rgba(245, 245, 245, 0.64);
+        --line: rgba(245, 245, 245, 0.16);
+        --panel: rgba(245, 245, 245, 0.045);
+        --flash: 0;
+        --shift: 0deg;
+        --impact-x: 50%;
+        --impact-y: 50%;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        min-height: 100vh;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 50% 18%, rgba(245, 245, 245, 0.12), transparent 38%),
+          linear-gradient(135deg, rgba(245, 245, 245, 0.05), transparent 55%),
+          var(--bg);
+        color: var(--fg);
+        font-family: "Monaco", "Menlo", "Consolas", monospace;
+      }
+
+      body::before,
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      body::before {
+        inset: -20vmax;
+        background:
+          repeating-linear-gradient(
+            180deg,
+            rgba(245, 245, 245, 0.042) 0,
+            rgba(245, 245, 245, 0.042) 1px,
+            transparent 1px,
+            transparent 7px
+          ),
+          conic-gradient(
+            from var(--shift) at 50% 50%,
+            rgba(245, 245, 245, 0.12),
+            transparent 18%,
+            rgba(245, 245, 245, 0.08),
+            transparent 48%,
+            rgba(245, 245, 245, 0.1),
+            transparent 78%
+          );
+        mix-blend-mode: screen;
+        opacity: calc(0.16 + var(--flash) * 0.22);
+        transform: scale(calc(1 + var(--flash) * 0.04));
+        transition: opacity 120ms linear, transform 120ms linear;
+      }
+
+      body::after {
+        background: radial-gradient(
+          circle at var(--impact-x) var(--impact-y),
+          rgba(245, 245, 245, calc(var(--flash) * 0.34)),
+          transparent 28%
+        );
+        transition: background 120ms linear;
+      }
+
+      body[data-voice="kick"] {
+        --shift: 12deg;
+      }
+
+      body[data-voice="snare"] {
+        --shift: 128deg;
+      }
+
+      body[data-voice="cymbal"] {
+        --shift: 214deg;
+      }
+
+      body[data-voice="clap"] {
+        --shift: 302deg;
+      }
+
+      .app {
+        position: relative;
+        min-height: 100vh;
+        padding: clamp(20px, 3vw, 40px);
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        isolation: isolate;
+      }
+
+      .topbar,
+      .footer {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+      }
+
+      .eyebrow,
+      .footer__hint {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.72rem;
+      }
+
+      .status {
+        margin: 0;
+        max-width: 32rem;
+        text-align: right;
+        color: var(--fg);
+        font-size: 0.78rem;
+      }
+
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(300px, 1.05fr) minmax(320px, 0.95fr);
+        gap: 22px;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .panel {
+        position: relative;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(245, 245, 245, 0.06), rgba(245, 245, 245, 0.015));
+        border-radius: 30px;
+        overflow: hidden;
+      }
+
+      .display {
+        padding: clamp(22px, 2.8vw, 34px);
+        display: grid;
+        grid-template-rows: auto minmax(280px, 1fr);
+        gap: 18px;
+      }
+
+      .title-wrap {
+        display: grid;
+        gap: 10px;
+      }
+
+      .title {
+        margin: 0;
+        max-width: 10ch;
+        font-family: "Baskerville", "Iowan Old Style", "Palatino Linotype", serif;
+        font-size: clamp(2.5rem, 6vw, 5.4rem);
+        line-height: 0.92;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .subtitle {
+        margin: 0;
+        max-width: 34rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+        line-height: 1.7;
+      }
+
+      .monitor {
+        position: relative;
+        min-height: 300px;
+        border: 1px solid rgba(245, 245, 245, 0.14);
+        border-radius: 26px;
+        overflow: hidden;
+        background:
+          linear-gradient(160deg, rgba(245, 245, 245, 0.08), transparent 65%),
+          rgba(0, 0, 0, 0.7);
+      }
+
+      .monitor::before,
+      .monitor::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .monitor::before {
+        background:
+          linear-gradient(90deg, rgba(245, 245, 245, 0.08), transparent 22%, transparent 78%, rgba(245, 245, 245, 0.08)),
+          repeating-linear-gradient(
+            180deg,
+            rgba(245, 245, 245, 0.08) 0,
+            rgba(245, 245, 245, 0.08) 1px,
+            transparent 1px,
+            transparent 6px
+          );
+        opacity: 0.38;
+      }
+
+      .monitor::after {
+        background: radial-gradient(circle at 50% 50%, rgba(245, 245, 245, 0.18), transparent 54%);
+        mix-blend-mode: screen;
+        opacity: calc(0.22 + var(--flash) * 0.2);
+      }
+
+      .rings {
+        position: absolute;
+        inset: 0;
+      }
+
+      .ring {
+        position: absolute;
+        border: 1px solid rgba(245, 245, 245, 0.22);
+        border-radius: 999px;
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 0.22;
+        transition: transform 140ms ease, opacity 140ms ease, border-color 140ms ease;
+      }
+
+      .ring--1 {
+        width: 26%;
+        height: 26%;
+        left: 50%;
+        top: 52%;
+      }
+
+      .ring--2 {
+        width: 48%;
+        height: 48%;
+        left: 50%;
+        top: 52%;
+      }
+
+      .ring--3 {
+        width: 74%;
+        height: 74%;
+        left: 50%;
+        top: 52%;
+      }
+
+      .monitor.hit .ring--1 {
+        transform: translate(-50%, -50%) scale(1.16);
+        opacity: 0.82;
+      }
+
+      .monitor.hit .ring--2 {
+        transform: translate(-50%, -50%) scale(1.09);
+        opacity: 0.56;
+      }
+
+      .monitor.hit .ring--3 {
+        transform: translate(-50%, -50%) scale(1.03);
+        opacity: 0.34;
+      }
+
+      .monitor[data-voice="kick"] .ring {
+        border-color: rgba(245, 245, 245, 0.72);
+      }
+
+      .monitor[data-voice="snare"] .ring {
+        border-style: dashed;
+      }
+
+      .monitor[data-voice="cymbal"] .ring {
+        border-width: 1px;
+        box-shadow: 0 0 32px rgba(245, 245, 245, 0.12);
+      }
+
+      .monitor[data-voice="clap"] .ring {
+        border-radius: 32px;
+      }
+
+      .readout {
+        position: absolute;
+        inset: auto 18px 16px 18px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .readout__label,
+      .readout__count {
+        display: grid;
+        gap: 4px;
+      }
+
+      .readout__meta {
+        font-size: 0.7rem;
+        color: var(--muted);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+
+      .readout__value {
+        font-size: clamp(1.15rem, 2vw, 1.5rem);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .readout__value--count {
+        font-size: clamp(1.5rem, 4vw, 2.8rem);
+      }
+
+      .bursts {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+
+      .burst {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: clamp(120px, 18vw, 260px);
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(245, 245, 245, 0.88), transparent);
+        opacity: 0.9;
+        transform: translate(-50%, -50%) rotate(var(--angle)) scaleX(0.18);
+        animation: burst-out 580ms cubic-bezier(0.14, 0.9, 0.2, 1) forwards;
+      }
+
+      .burst[data-voice="kick"] {
+        height: 2px;
+      }
+
+      .burst[data-voice="snare"] {
+        animation-duration: 420ms;
+      }
+
+      .burst[data-voice="cymbal"] {
+        width: clamp(170px, 24vw, 320px);
+      }
+
+      .burst[data-voice="clap"] {
+        animation-duration: 500ms;
+      }
+
+      @keyframes burst-out {
+        from {
+          opacity: 0.95;
+          transform: translate(-50%, -50%) rotate(var(--angle)) scaleX(0.18);
+        }
+
+        to {
+          opacity: 0;
+          transform: translate(-50%, -50%) rotate(var(--angle)) translateX(72px) scaleX(1.08);
+        }
+      }
+
+      .pads {
+        padding: clamp(16px, 2vw, 24px);
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-rows: repeat(4, minmax(76px, 1fr));
+        gap: 16px;
+      }
+
+      .pad {
+        appearance: none;
+        -webkit-appearance: none;
+        font: inherit;
+        position: relative;
+        border: 1px solid rgba(245, 245, 245, 0.2);
+        border-radius: 28px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+        background: var(--panel);
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition:
+          transform 90ms ease,
+          border-color 120ms ease,
+          background 120ms ease,
+          box-shadow 120ms ease;
+      }
+
+      .pad::before,
+      .pad::after {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+      }
+
+      .pad::before {
+        inset: auto 10% 16px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(245, 245, 245, 0.72), transparent);
+        opacity: 0.34;
+      }
+
+      .pad::after {
+        inset: 10px;
+        border: 1px solid transparent;
+        border-radius: 22px;
+        transition: border-color 120ms ease;
+      }
+
+      .pad:hover {
+        border-color: rgba(245, 245, 245, 0.38);
+      }
+
+      .pad.active {
+        transform: translateY(-4px) scale(0.985);
+        border-color: rgba(245, 245, 245, 0.92);
+        background: rgba(245, 245, 245, 0.13);
+        box-shadow: 0 0 0 1px rgba(245, 245, 245, 0.3), 0 0 42px rgba(245, 245, 245, 0.11);
+      }
+
+      .pad.active::after {
+        border-color: rgba(245, 245, 245, 0.5);
+      }
+
+      .pad[data-code="KeyW"] {
+        grid-column: 2 / span 4;
+        grid-row: 1 / span 2;
+      }
+
+      .pad[data-code="KeyA"] {
+        grid-column: 1 / span 2;
+        grid-row: 3 / span 2;
+      }
+
+      .pad[data-code="KeyS"] {
+        grid-column: 3 / span 2;
+        grid-row: 3 / span 2;
+      }
+
+      .pad[data-code="KeyD"] {
+        grid-column: 5 / span 2;
+        grid-row: 3 / span 2;
+      }
+
+      .pad__name {
+        margin: 0;
+        font-family: "Baskerville", "Iowan Old Style", "Palatino Linotype", serif;
+        font-size: clamp(1.3rem, 2vw, 2rem);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .pad__key {
+        margin: 0;
+        font-size: clamp(2.5rem, 6vw, 5.4rem);
+        line-height: 0.9;
+        letter-spacing: 0.1em;
+      }
+
+      .pad__meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        color: var(--muted);
+        font-size: 0.7rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .footer {
+        align-items: center;
+      }
+
+      .footer__hint strong {
+        color: var(--fg);
+        font-weight: 400;
+      }
+
+      .footer__map {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
+      code {
+        padding: 0.08em 0.34em;
+        border: 1px solid rgba(245, 245, 245, 0.16);
+        border-radius: 999px;
+        background: rgba(245, 245, 245, 0.08);
+        color: var(--fg);
+        font-family: inherit;
+        font-size: 0.95em;
+      }
+
+      @media (max-width: 920px) {
+        body {
+          overflow-y: auto;
+        }
+
+        .stage {
+          grid-template-columns: 1fr;
+        }
+
+        .display {
+          min-height: 0;
+        }
+
+        .pads {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-rows: auto;
+        }
+
+        .pad[data-code="KeyW"],
+        .pad[data-code="KeyA"],
+        .pad[data-code="KeyS"],
+        .pad[data-code="KeyD"] {
+          grid-column: auto;
+          grid-row: auto;
+          min-height: 180px;
+        }
+
+        .topbar,
+        .footer {
+          flex-direction: column;
+        }
+
+        .status {
+          text-align: left;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 1ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 1ms !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <p class="eyebrow">WASD Finger Drum / HTML + JavaScript</p>
+        <p class="status" id="status">W A S D かパッドを押してスタート。音源が未配置なら内蔵フォールバック音で鳴ります。</p>
+      </header>
+
+      <main class="stage">
+        <section class="panel display" aria-label="Display">
+          <div class="title-wrap">
+            <h1 class="title">Noir Drum Sketch</h1>
+          </div>
+
+          <div class="monitor" id="monitor" data-voice="idle" aria-live="polite">
+            <div class="rings" aria-hidden="true">
+              <div class="ring ring--1"></div>
+              <div class="ring ring--2"></div>
+              <div class="ring ring--3"></div>
+            </div>
+            <div class="bursts" id="bursts" aria-hidden="true"></div>
+            <div class="readout">
+              <div class="readout__label">
+                <span class="readout__meta">Last Hit</span>
+                <span class="readout__value" id="last-hit">Idle</span>
+              </div>
+              <div class="readout__count">
+                <span class="readout__meta">Count</span>
+                <span class="readout__value readout__value--count" id="hit-count">0000</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel pads" id="pads" aria-label="Drum Pads"></section>
+      </main>
+
+      <footer class="footer">
+        <p class="footer__hint">
+          音源は <strong><code>sounds/kick.mp3</code></strong> などに置き換え可能。<code>wav / mp3 / ogg</code> のどれでも、パスを変えれば使えます。
+        </p>
+        <p class="footer__map">W = Cymbal / A = Kick / S = Snare / D = Clap</p>
+      </footer>
+    </div>
+
+    <script>
+      const PAD_CONFIG = {
+        KeyW: {
+          key: "W",
+          label: "Cymbal",
+          instrument: "cymbal",
+          path: "sounds/cymbal.mp3",
+          position: { x: 50, y: 24 },
+        },
+        KeyA: {
+          key: "A",
+          label: "Kick",
+          instrument: "kick",
+          path: "sounds/kick.mp3",
+          position: { x: 20, y: 72 },
+        },
+        KeyS: {
+          key: "S",
+          label: "Snare",
+          instrument: "snare",
+          path: "sounds/snare.mp3",
+          position: { x: 50, y: 72 },
+        },
+        KeyD: {
+          key: "D",
+          label: "Clap",
+          instrument: "clap",
+          path: "sounds/clap.mp3",
+          position: { x: 80, y: 70 },
+        },
+      };
+
+      const padsRoot = document.getElementById("pads");
+      const status = document.getElementById("status");
+      const lastHit = document.getElementById("last-hit");
+      const hitCount = document.getElementById("hit-count");
+      const monitor = document.getElementById("monitor");
+      const bursts = document.getElementById("bursts");
+
+      const samplePool = {};
+      const padElements = {};
+      const hitStats = { total: 0 };
+
+      let audioContext = null;
+      let noiseBuffer = null;
+      let flashTimeout = null;
+      let hitTimeout = null;
+
+      function createPads() {
+        Object.entries(PAD_CONFIG).forEach(([code, config]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "pad";
+          button.dataset.code = code;
+          button.setAttribute("aria-label", `${config.key} key ${config.label}`);
+          button.innerHTML = `
+            <div>
+              <p class="pad__name">${config.label}</p>
+              <p class="pad__key">${config.key}</p>
+            </div>
+            <div class="pad__meta">
+              <span>${config.instrument}</span>
+              <span>${config.path.split("/").pop()}</span>
+            </div>
+          `;
+
+          button.addEventListener("pointerdown", () => triggerPad(code, "pointer"));
+          button.addEventListener("pointerup", () => setPadActive(code, false));
+          button.addEventListener("pointerleave", () => setPadActive(code, false));
+          button.addEventListener("lostpointercapture", () => setPadActive(code, false));
+
+          padsRoot.appendChild(button);
+          padElements[code] = button;
+        });
+      }
+
+      function prepareSamples() {
+        Object.entries(PAD_CONFIG).forEach(([code, config]) => {
+          const audio = new Audio(config.path);
+          audio.preload = "auto";
+          audio.volume = 0.95;
+
+          samplePool[code] = {
+            audio,
+            status: "loading",
+          };
+
+          audio.addEventListener(
+            "canplaythrough",
+            () => {
+              samplePool[code].status = "ready";
+            },
+            { once: true }
+          );
+
+          audio.addEventListener("error", () => {
+            samplePool[code].status = "error";
+          });
+
+          audio.load();
+        });
+      }
+
+      function ensureAudioContext() {
+        if (!audioContext) {
+          audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        if (audioContext.state === "suspended") {
+          audioContext.resume();
+        }
+
+        if (!noiseBuffer) {
+          noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let index = 0; index < data.length; index += 1) {
+            data[index] = Math.random() * 2 - 1;
+          }
+        }
+      }
+
+      function setPadActive(code, active) {
+        const pad = padElements[code];
+        if (!pad) {
+          return;
+        }
+
+        pad.classList.toggle("active", active);
+      }
+
+      function triggerPad(code, origin) {
+        const config = PAD_CONFIG[code];
+        if (!config) {
+          return;
+        }
+
+        ensureAudioContext();
+        playSound(code, config);
+        setPadActive(code, true);
+        updateReadout(config, origin);
+        animateScene(code, config);
+
+        if (origin === "pointer") {
+          window.setTimeout(() => setPadActive(code, false), 110);
+        }
+      }
+
+      function updateReadout(config, origin) {
+        hitStats.total += 1;
+        lastHit.textContent = `${config.label} / ${config.key}`;
+        hitCount.textContent = String(hitStats.total).padStart(4, "0");
+        status.textContent = `${config.label} を再生中。${origin === "keyboard" ? "キーボード" : "ポインタ"}入力でトリガーしました。`;
+      }
+
+      function animateScene(code, config) {
+        document.body.dataset.voice = config.instrument;
+        document.documentElement.style.setProperty("--impact-x", `${config.position.x}%`);
+        document.documentElement.style.setProperty("--impact-y", `${config.position.y}%`);
+        document.documentElement.style.setProperty("--flash", "1");
+
+        monitor.dataset.voice = config.instrument;
+        monitor.classList.remove("hit");
+        void monitor.offsetWidth;
+        monitor.classList.add("hit");
+
+        window.clearTimeout(hitTimeout);
+        hitTimeout = window.setTimeout(() => {
+          monitor.classList.remove("hit");
+        }, 150);
+
+        window.clearTimeout(flashTimeout);
+        flashTimeout = window.setTimeout(() => {
+          document.documentElement.style.setProperty("--flash", "0");
+        }, 120);
+
+        spawnBursts(code, config.instrument);
+      }
+
+      function spawnBursts(code, instrument) {
+        const base = PAD_CONFIG[code].position;
+        const burstCount = instrument === "cymbal" ? 3 : 2;
+
+        for (let index = 0; index < burstCount; index += 1) {
+          const burst = document.createElement("span");
+          const offsetX = (Math.random() - 0.5) * 12;
+          const offsetY = (Math.random() - 0.5) * 10;
+          const angle = instrument === "kick"
+            ? `${Math.random() * 18 - 9}deg`
+            : instrument === "snare"
+              ? `${Math.random() * 60 - 30}deg`
+              : instrument === "cymbal"
+                ? `${Math.random() * 130 - 65}deg`
+                : `${Math.random() * 36 - 18}deg`;
+
+          burst.className = "burst";
+          burst.dataset.voice = instrument;
+          burst.style.left = `${base.x + offsetX}%`;
+          burst.style.top = `${base.y + offsetY}%`;
+          burst.style.setProperty("--angle", angle);
+          bursts.appendChild(burst);
+          burst.addEventListener("animationend", () => burst.remove(), { once: true });
+        }
+      }
+
+      function playSound(code, config) {
+        const sample = samplePool[code];
+
+        if (sample && sample.status !== "error") {
+          try {
+            const shot = sample.audio.cloneNode();
+            shot.volume = 0.98;
+            shot.play().catch(() => playFallback(config.instrument));
+            return;
+          } catch (error) {
+            playFallback(config.instrument);
+            return;
+          }
+        }
+
+        playFallback(config.instrument);
+      }
+
+      function playFallback(instrument) {
+        ensureAudioContext();
+
+        switch (instrument) {
+          case "kick":
+            playKick();
+            break;
+          case "snare":
+            playSnare();
+            break;
+          case "cymbal":
+            playCymbal();
+            break;
+          case "clap":
+            playClap();
+            break;
+          default:
+            break;
+        }
+      }
+
+      function playKick() {
+        const now = audioContext.currentTime;
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(152, now);
+        oscillator.frequency.exponentialRampToValueAtTime(44, now + 0.32);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.95, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.38);
+      }
+
+      function playSnare() {
+        const now = audioContext.currentTime;
+        const noise = audioContext.createBufferSource();
+        const noiseFilter = audioContext.createBiquadFilter();
+        const noiseGain = audioContext.createGain();
+        const tone = audioContext.createOscillator();
+        const toneGain = audioContext.createGain();
+
+        noise.buffer = noiseBuffer;
+        noiseFilter.type = "highpass";
+        noiseFilter.frequency.setValueAtTime(1400, now);
+
+        noiseGain.gain.setValueAtTime(0.0001, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.65, now + 0.002);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+        tone.type = "triangle";
+        tone.frequency.setValueAtTime(172, now);
+        tone.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+
+        toneGain.gain.setValueAtTime(0.0001, now);
+        toneGain.gain.exponentialRampToValueAtTime(0.24, now + 0.002);
+        toneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+
+        noise.connect(noiseFilter).connect(noiseGain).connect(audioContext.destination);
+        tone.connect(toneGain).connect(audioContext.destination);
+
+        noise.start(now);
+        noise.stop(now + 0.18);
+        tone.start(now);
+        tone.stop(now + 0.11);
+      }
+
+      function playCymbal() {
+        const now = audioContext.currentTime;
+        const frequencies = [408, 617, 879, 1132, 1397, 1733];
+        const band = audioContext.createBiquadFilter();
+        const gain = audioContext.createGain();
+
+        band.type = "highpass";
+        band.frequency.setValueAtTime(5200, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.38, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+
+        band.connect(gain).connect(audioContext.destination);
+
+        frequencies.forEach((frequency) => {
+          const oscillator = audioContext.createOscillator();
+          oscillator.type = "square";
+          oscillator.frequency.setValueAtTime(frequency, now);
+          oscillator.connect(band);
+          oscillator.start(now);
+          oscillator.stop(now + 0.45);
+        });
+      }
+
+      function playClap() {
+        const now = audioContext.currentTime;
+        const noise = audioContext.createBufferSource();
+        const filter = audioContext.createBiquadFilter();
+        const gain = audioContext.createGain();
+
+        noise.buffer = noiseBuffer;
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(1700, now);
+        filter.Q.setValueAtTime(0.8, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.55, now + 0.001);
+        gain.gain.linearRampToValueAtTime(0.16, now + 0.028);
+        gain.gain.linearRampToValueAtTime(0.4, now + 0.04);
+        gain.gain.linearRampToValueAtTime(0.12, now + 0.072);
+        gain.gain.linearRampToValueAtTime(0.32, now + 0.086);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+
+        noise.connect(filter).connect(gain).connect(audioContext.destination);
+        noise.start(now);
+        noise.stop(now + 0.22);
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (!PAD_CONFIG[event.code] || event.repeat) {
+          return;
+        }
+
+        triggerPad(event.code, "keyboard");
+      });
+
+      document.addEventListener("keyup", (event) => {
+        if (!PAD_CONFIG[event.code]) {
+          return;
+        }
+
+        setPadActive(event.code, false);
+      });
+
+      window.addEventListener("blur", () => {
+        Object.keys(PAD_CONFIG).forEach((code) => setPadActive(code, false));
+      });
+
+      window.addEventListener(
+        "pointerdown",
+        () => {
+          ensureAudioContext();
+        },
+        { once: true }
+      );
+
+      createPads();
+      prepareSamples();
+    </script>
+  </body>
+</html>
